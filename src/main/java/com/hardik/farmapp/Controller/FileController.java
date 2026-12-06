@@ -4,6 +4,7 @@ import com.hardik.farmapp.Entity.DocumentMetaData;
 import com.hardik.farmapp.Entity.Users;
 import com.hardik.farmapp.Repository.DocumentMetaDataRepository;
 import com.hardik.farmapp.Repository.UsersRepository;
+import com.hardik.farmapp.Service.S3StorageService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -26,6 +27,9 @@ public class FileController {
     @Autowired
     private UsersRepository usersRepository;
 
+    @Autowired
+    private S3StorageService s3StorageService;
+
     @GetMapping("/{documentId}")
     @PreAuthorize("hasAnyRole('USER','ADMIN')")
     public ResponseEntity<Resource> downloadFile(
@@ -41,9 +45,11 @@ public class FileController {
             throw new RuntimeException("Access denied");
         }
 
-        File file = new File(document.getStoragePath());
+//        File file = new File(document.getStoragePath());
+//        Resource resource = new FileSystemResource(file);
 
-        Resource resource = new FileSystemResource(file);
+        byte[] fileBytes = s3StorageService.downloadFile(document.getStoragePath());
+        Resource resource = new org.springframework.core.io.ByteArrayResource(fileBytes);
 
         return ResponseEntity.ok()
                 .header(

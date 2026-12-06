@@ -36,6 +36,9 @@
         @Autowired
         private RagService ragService;
 
+        @Autowired
+        private S3StorageService s3StorageService;
+
         private final ChatClient chatClient;
 
         public ChatAiService(ChatClient.Builder builder,
@@ -135,7 +138,10 @@
                 throw new RuntimeException("Selected file is not Image");
             }
 
-            Resource imageResource = new FileSystemResource(image.getStoragePath());
+//            Resource imageResource = new FileSystemResource(image.getStoragePath());
+
+            byte[] imageBytes = s3StorageService.downloadFile(image.getStoragePath());
+            Resource imageResource = new org.springframework.core.io.ByteArrayResource(imageBytes);
 
             ChatMessage userMessage = chatMessageRepository
                     .findTopByConversationOrderByCreatedAtDesc(conversation)

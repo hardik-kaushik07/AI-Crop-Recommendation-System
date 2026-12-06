@@ -58,6 +58,9 @@ public class RagService {
     @Value("${app.document.upload-dir}")
     private String uploadDir;
 
+    @Autowired
+    private S3StorageService s3StorageService;
+
 
     public UploadResponses uploadDocument(String conversationId, MultipartFile file, Authentication authentication) throws IOException {
 
@@ -70,22 +73,27 @@ public class RagService {
         String originalName = file.getOriginalFilename();
         String storedName = UUID.randomUUID() + "_" + originalName;
 
-        Path uploadPath = Paths.get(uploadDir).toAbsolutePath().normalize();
+//        Path uploadPath = Paths.get(uploadDir).toAbsolutePath().normalize();
+//
+//        if (!Files.exists(uploadPath)) {
+//            Files.createDirectories(uploadPath);
+//        }
+//
+//        Path destination =
+//                uploadPath.resolve(storedName);
+//
+//        Files.createDirectories(destination.getParent());
+//        Files.copy(file.getInputStream(), destination, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
 
-        if (!Files.exists(uploadPath)) {
-            Files.createDirectories(uploadPath);
-        }
+//        System.out.println("uploadDir = " + uploadDir);
+//        System.out.println("uploadPath = " + uploadPath.toAbsolutePath());
+//        System.out.println("destination = " + destination.toAbsolutePath());
+//        System.out.println("exists before = " + Files.exists(uploadPath));
 
-        Path destination =
-                uploadPath.resolve(storedName);
+        String s3key = "documents/" + storedName;
 
-        Files.createDirectories(destination.getParent());
-        Files.copy(file.getInputStream(), destination, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-
-        System.out.println("uploadDir = " + uploadDir);
-        System.out.println("uploadPath = " + uploadPath.toAbsolutePath());
-        System.out.println("destination = " + destination.toAbsolutePath());
-        System.out.println("exists before = " + Files.exists(uploadPath));
+        byte[] fileByte = file.getBytes();
+        s3StorageService.uploadFile(s3key, fileByte, file.getContentType());
 
         ChatConversation conversation = chatRepository.findByConversationId(conversationId)
                 .orElseThrow(()-> new RuntimeException("Conversation Not Found"));
@@ -106,7 +114,7 @@ public class RagService {
                 .storedFileName(storedName)
                 .fileSize(file.getSize())
                 .fileType(file.getContentType())
-                .storagePath(destination.toAbsolutePath().toString())
+                .storagePath(s3key)
                 .fileCategory(fileCategory)
                 .uploadedAt(LocalDateTime.now())
                 .uploadedBy(user)
@@ -115,7 +123,7 @@ public class RagService {
 
         DocumentMetaData saved = documentMetaDataRepository.save(metaData);
         if("DOCUMENT".equals(fileCategory)) {
-            indexDocument(new File(saved.getStoragePath()), saved.getId());
+            indexDocument(fileByte, storedName, saved.getId());
         }
 
         ChatMessage uploadMessage = ChatMessage.builder()
@@ -143,22 +151,25 @@ public class RagService {
                 message);
     }
 
-    private void indexDocument(File file, Long documentId){
+//    private void indexDocument(File file, Long documentId){
+      private void indexDocument(byte[] fileByte, String originalFileName, Long documentId){
 
-        System.out.println(file.getAbsolutePath());
-        System.out.println(file.exists());
+//        System.out.println(file.getAbsolutePath());
+//        System.out.println(file.exists());
 
         List<Document> documents;
+          org.springframework.core.io.Resource resource =
+                  new org.springframework.core.io.ByteArrayResource(fileByte);
 
-        if(file.getName().toLowerCase().endsWith(".pdf")){
+        if(originalFileName!=null &&  originalFileName.toLowerCase().endsWith(".pdf")){
 
-            PagePdfDocumentReader reader = new PagePdfDocumentReader(new FileSystemResource(file));
+            PagePdfDocumentReader reader = new PagePdfDocumentReader(resource);
 
             documents = reader.get();
         }
-        else if(file.getName().toLowerCase().endsWith(".txt")){
+        else if(originalFileName.toLowerCase().endsWith(".txt")){
 
-            TextReader reader = new TextReader(new FileSystemResource(file));
+            TextReader reader = new TextReader(resource );
             documents = reader.get();
         }
         else{
